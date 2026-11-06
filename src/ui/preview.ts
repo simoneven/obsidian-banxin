@@ -141,7 +141,7 @@ export class Preview {
 			if (l.level) {
 				const num = nums.get(i);
 				line.createSpan({ cls: `cm-formatting cm-formatting-header cm-formatting-header-${l.level} cm-header cm-header-${l.level} doc-style-sim-mark`, text: l.mark });
-				if (num) line.createSpan({ cls: NUM_CLASS, text: num });
+				if (num) line.createSpan({ cls: `${NUM_CLASS} cm-${NUM_CLASS} cm-header cm-header-${l.level}`, text: num });
 				line.createSpan({ cls: `cm-header cm-header-${l.level}`, text: l.text });
 			} else {
 				if (l.mark) line.createSpan({ cls: "cm-formatting doc-style-sim-mark", text: l.mark });

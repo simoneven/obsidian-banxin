@@ -57,6 +57,19 @@ E.setAttr = function (k: string, v: string) {
 E.setCssProps = function (p: Record<string, string>) {
 	for (const [k, v] of Object.entries(p)) this.style.setProperty(k, v);
 };
+E.hide = function () {
+	this.style.display = "none";
+};
+E.show = function () {
+	this.style.removeProperty("display");
+};
+E.toggle = function (v: boolean) {
+	if (v) this.show();
+	else this.hide();
+};
+E.isShown = function () {
+	return this.style.display !== "none";
+};
 const W = window as any;
 W.createEl = (tag: string, o?: Attrs) => {
 	const el = document.createElement(tag);
@@ -209,6 +222,10 @@ export class ButtonComponent {
 	}
 	setWarning() {
 		this.buttonEl.addClass("mod-warning");
+		return this;
+	}
+	setClass(c: string) {
+		this.buttonEl.addClass(c);
 		return this;
 	}
 	onClick(f: () => void) {
@@ -482,3 +499,5 @@ export class App {
 		this.fileManager = { processFrontMatter: async () => {} };
 	}
 }
+
+export const Platform = { isMacOS: false, isDesktop: true, isMobile: false };

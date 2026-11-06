@@ -22,9 +22,10 @@ export const TEMPLATES: Template[] = [
 	{
 		id: "gongwen",
 		name: "国标公文",
-		desc: "参照 GB/T 9704：标题二号小标宋居中，正文三号仿宋，层级标题黑体 / 楷体 / 仿宋加粗，行距 28 磅，每行约 28 字，标题自动编号（一、（一）1.（1））。",
+		desc: "参照 GB/T 9704：文章标题与标题 1 二号小标宋居中，正文三号仿宋，层级标题黑体 / 楷体 / 仿宋加粗，行距 28 磅，每行约 28 字，标题自动编号（一、（一）1.（1））。",
 		elements: {
 			global: { fontFamilyCJK: "仿宋_GB2312", fontFamilyLatin: "Times New Roman" },
+			title: { fontFamilyCJK: "方正小标宋简体", fontSize: 22, fontWeight: "400", textAlign: "center", lineHeightPt: 36, spaceBefore: 0, spaceAfter: 1 },
 			h1: { fontFamilyCJK: "方正小标宋简体", fontSize: 22, fontWeight: "400", textAlign: "center", lineHeightPt: 36, spaceBefore: 0, spaceAfter: 1 },
 			h2: { fontFamilyCJK: "黑体", fontSize: 16, fontWeight: "400", textAlign: "left", lineHeightPt: 28, firstLineIndent: 2, spaceBefore: 0, spaceAfter: 0 },
 			h3: { fontFamilyCJK: "楷体_GB2312", fontSize: 16, fontWeight: "400", textAlign: "left", lineHeightPt: 28, firstLineIndent: 2, spaceBefore: 0, spaceAfter: 0 },
@@ -40,9 +41,10 @@ export const TEMPLATES: Template[] = [
 	{
 		id: "thesis",
 		name: "学术论文",
-		desc: "常见学位论文格式：正文宋体小四、英文 Times New Roman、1.5 倍行距、首行缩进 2 字符；章节标题黑体，按 1 / 1.1 / 1.1.1 自动编号（从标题 1 开始）。",
+		desc: "常见学位论文格式：文章标题黑体小二居中，正文宋体小四、英文 Times New Roman、1.5 倍行距、首行缩进 2 字符；章节标题黑体，按 1 / 1.1 / 1.1.1 自动编号（从标题 1 开始）。",
 		elements: {
 			global: { fontFamilyCJK: "宋体", fontFamilyLatin: "Times New Roman" },
+			title: { fontFamilyCJK: "黑体", fontSize: 18, fontWeight: "400", textAlign: "center", lineHeight: 1.5, spaceBefore: 0, spaceAfter: 1 },
 			h1: { fontFamilyCJK: "黑体", fontSize: 16, fontWeight: "400", textAlign: "center", lineHeight: 1.5, spaceBefore: 1, spaceAfter: 1 },
 			h2: { fontFamilyCJK: "黑体", fontSize: 14, fontWeight: "400", textAlign: "left", lineHeight: 1.5, spaceBefore: 0.5, spaceAfter: 0.5 },
 			h3: { fontFamilyCJK: "黑体", fontSize: 12, fontWeight: "400", textAlign: "left", lineHeight: 1.5, spaceBefore: 0.5, spaceAfter: 0.5 },
@@ -61,6 +63,7 @@ export const TEMPLATES: Template[] = [
 		desc: "适合长文与读书笔记：正文霞鹜文楷、1.8 倍行距、略宽的字间距，标题思源宋体，每行约 36 字；颜色跟随主题，明暗模式都清晰。",
 		elements: {
 			global: { fontFamilyCJK: "霞鹜文楷", lineHeight: 1.8, letterSpacing: 0.02 },
+			title: { fontFamilyCJK: "思源宋体", fontWeight: "700" },
 			h1: { fontFamilyCJK: "思源宋体", fontWeight: "700", spaceBefore: 1, spaceAfter: 0.5 },
 			h2: { fontFamilyCJK: "思源宋体", fontWeight: "700", spaceBefore: 1, spaceAfter: 0.5 },
 			h3: { fontFamilyCJK: "思源宋体", fontWeight: "700", spaceBefore: 0.5, spaceAfter: 0.25 },

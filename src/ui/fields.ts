@@ -3,7 +3,7 @@
    说明文字一律使用 Word 用户熟悉的说法，不出现 CSS / px / em
    ========================================================================== */
 
-import { ElementKey, FieldKey, isHeading } from "../constants";
+import { ElementKey, FieldKey, isHeading, isHeadingLike } from "../constants";
 
 export type ControlType = "font" | "cnsize" | "switch" | "color" | "align" | "lineheight" | "range" | "indent";
 
@@ -55,6 +55,6 @@ export function fieldFor(element: ElementKey, key: FieldKey): FieldDef {
 
 /** 编辑视图下不生效的属性提示 */
 export function editingNote(element: ElementKey, key: FieldKey): string | null {
-	if ((key === "spaceBefore" || key === "spaceAfter") && !(isHeading(element) || element === "p")) return "编辑视图中不生效";
+	if ((key === "spaceBefore" || key === "spaceAfter") && !(isHeadingLike(element) || element === "p")) return "编辑视图中不生效";
 	return null;
 }

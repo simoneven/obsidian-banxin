@@ -3,7 +3,7 @@
    ========================================================================== */
 
 import {
-	App, Component, ItemView, MarkdownView, Modal, Notice, Plugin, PluginSettingTab, Setting, TFile, WorkspaceLeaf,
+	App, Component, ItemView, MarkdownView, Modal, Notice, Plugin, PluginSettingTab, Setting, SettingDefinitionItem, TFile, WorkspaceLeaf,
 	FuzzySuggestModal,
 } from "obsidian";
 import { AUTHOR, ElementKey, elementName, VIEW_TYPE } from "./constants";
@@ -15,7 +15,7 @@ import { numberingEditorExtension, numberingPostProcessor } from "./numbering-ru
 import { invalidateProbe } from "./probe";
 import {
 	activeSet, clone, cssClassFor, exportSetJson, importSetJson, isElementCustomized, loadData, newId, newStyleSet,
-	PluginData, StyleSet,
+	StyleSet,
 } from "./schema";
 import { Store } from "./store";
 import { replaceFonts, templateElements, templateOptions, TEMPLATES } from "./templates";
@@ -175,8 +175,8 @@ export default class DocStylePlugin extends Plugin implements EditorHost {
 		if (path && d.sets.length > 1) {
 			const file = this.app.vault.getAbstractFileByPath(path);
 			if (file instanceof TFile) {
-				const raw = this.app.metadataCache.getFileCache(file)?.frontmatter?.cssclasses ?? this.app.metadataCache.getFileCache(file)?.frontmatter?.cssclass;
-				const classes: string[] = Array.isArray(raw) ? raw.map(String) : typeof raw === "string" ? raw.split(/[\s,]+/) : [];
+				const fm: Record<string, unknown> | undefined = this.app.metadataCache.getFileCache(file)?.frontmatter;
+				const classes = cssClassList(fm?.cssclasses ?? fm?.cssclass);
 				const hit = d.sets.find((s) => s.id !== d.activeSetId && classes.includes(s.cssClass));
 				if (hit) return hit;
 			}
@@ -265,23 +265,26 @@ export default class DocStylePlugin extends Plugin implements EditorHost {
 	importSet() {
 		const input = document.body.createEl("input", { type: "file", attr: { accept: ".json,application/json" } });
 		input.addClass("doc-style-hidden-input");
-		input.addEventListener("change", async () => {
+		input.addEventListener("change", () => {
 			const file = input.files?.[0];
 			input.remove();
-			if (!file) return;
-			try {
-				const s = importSetJson(await file.text());
-				if (this.store.state.sets.some((x) => x.name === s.name)) s.name += "（导入）";
-				this.store.update(`导入「${s.name}」`, (d) => {
-					d.sets.push(s);
-					d.activeSetId = s.id;
-				});
-				this.notifyUndoable(`已导入并切换到「${s.name}」`);
-			} catch (e) {
-				new Notice(`导入失败：${(e as Error).message}`);
-			}
+			if (file) void this.importFile(file);
 		});
 		input.click();
+	}
+
+	private async importFile(file: File) {
+		try {
+			const s = importSetJson(await file.text());
+			if (this.store.state.sets.some((x) => x.name === s.name)) s.name += "（导入）";
+			this.store.update(`导入「${s.name}」`, (d) => {
+				d.sets.push(s);
+				d.activeSetId = s.id;
+			});
+			this.notifyUndoable(`已导入并切换到「${s.name}」`);
+		} catch (e) {
+			new Notice(`导入失败：${e instanceof Error ? e.message : String(e)}`);
+		}
 	}
 
 	async resetAll() {
@@ -321,9 +324,8 @@ export default class DocStylePlugin extends Plugin implements EditorHost {
 			new Notice("只有一个样式集。先新建或从模板新建一个样式集，再把它指定给这篇笔记。");
 			return;
 		}
-		new SetSuggest(this.app, sets.filter((s) => s.id !== this.store.state.activeSetId), async (s) => {
-			await this.writeNoteClass(file, s.cssClass);
-			new Notice(`「${file.basename}」改用「${s.name}」样式`);
+		new SetSuggest(this.app, sets.filter((s) => s.id !== this.store.state.activeSetId), (s) => {
+			void this.writeNoteClass(file, s.cssClass).then(() => new Notice(`「${file.basename}」改用「${s.name}」样式`));
 		}, `「${file.basename}」使用哪个样式集？（其余笔记不受影响）`).open();
 	}
 
@@ -336,10 +338,8 @@ export default class DocStylePlugin extends Plugin implements EditorHost {
 
 	private async writeNoteClass(file: TFile, cls: string | null) {
 		const ours = new Set(this.store.state.sets.map((s) => s.cssClass));
-		await this.app.fileManager.processFrontMatter(file, (fm) => {
-			const raw = fm.cssclasses;
-			let list: string[] = Array.isArray(raw) ? raw.map(String) : typeof raw === "string" ? raw.split(/[\s,]+/).filter(Boolean) : [];
-			list = list.filter((c) => !ours.has(c));
+		await this.app.fileManager.processFrontMatter(file, (fm: Record<string, unknown>) => {
+			const list = cssClassList(fm.cssclasses).filter((c) => !ours.has(c));
 			if (cls) list.push(cls);
 			if (list.length) fm.cssclasses = list;
 			else delete fm.cssclasses;
@@ -431,6 +431,13 @@ export default class DocStylePlugin extends Plugin implements EditorHost {
 	unregisterEditor(e: StyleEditor) {
 		this.editors.delete(e);
 	}
+}
+
+/** frontmatter 里的 cssclasses：数组或以空格 / 逗号分隔的字符串 */
+function cssClassList(raw: unknown): string[] {
+	if (Array.isArray(raw)) return raw.map((x) => String(x)).filter(Boolean);
+	if (typeof raw === "string") return raw.split(/[\s,]+/).filter(Boolean);
+	return [];
 }
 
 /** 根据光标所在行判断元素（R17） */
@@ -529,70 +536,168 @@ class SetSuggest extends FuzzySuggestModal<StyleSet> {
 
 /* ----------------------------- 设置页（R21：说明书） ----------------------------- */
 
+/** 设置页的一行。同一份定义既用于 Obsidian 1.13+ 的声明式设置（可被设置搜索找到），也用于旧版的 display() */
+interface SettingRow {
+	name: string;
+	desc?: () => string;
+	/** 设置搜索的额外关键词 */
+	aliases?: string[];
+	build?: (s: Setting) => void;
+}
+
+interface SettingSection {
+	heading?: string;
+	rows: SettingRow[];
+}
+
 class DocStyleSettingTab extends PluginSettingTab {
 	constructor(app: App, private plugin: DocStylePlugin) {
 		super(app, plugin);
 	}
+
+	private sections(): SettingSection[] {
+		const plugin = this.plugin;
+		const store = plugin.store;
+		const set = () => activeSet(store.state);
+		return [
+			{
+				rows: [
+					{
+						name: "版心 · 中文排版",
+						aliases: ["banxin", "中文排版", "字体", "字号", "行距"],
+						desc: () => "像 Word 一样用图形界面设置标题、正文、引用等样式。所有属性默认跟随主题，只有改过的才会生效；修改立即对整个笔记库生效，可以撤销。",
+					},
+					{
+						name: "当前样式集",
+						aliases: ["样式集"],
+						desc: () => {
+							const d = store.state;
+							const s = set();
+							const customized = Object.entries(s.elements).filter(([, e]) => isElementCustomized(e)).map(([k]) => elementName(k as ElementKey));
+							const parts = [`「${s.name}」（共 ${d.sets.length} 个样式集）`, customized.length ? `已自定义：${customized.join("、")}` : "还没有任何自定义，全部跟随主题。"];
+							if (s.options.numbering.style !== "none") parts.push(`标题编号：${s.options.numbering.style === "gongwen" ? "公文式" : "论文式"}，从标题 ${s.options.numbering.startLevel} 开始`);
+							return parts.join(" · ");
+						},
+					},
+					{
+						name: "打开样式编辑器",
+						desc: () => "在弹窗中编辑",
+						aliases: ["编辑样式"],
+						build: (st) => {
+							st.addButton((b) => b.setButtonText("打开").setCta().onClick(() => plugin.openModal()));
+						},
+					},
+					{
+						name: "在右侧栏打开",
+						desc: () => "边改边看真实笔记，不会被弹窗遮挡",
+						build: (st) => {
+							st.addButton((b) => b.setButtonText("打开").onClick(() => void plugin.activateView()));
+						},
+					},
+					{
+						name: "套用模板",
+						desc: () => "国标公文 · 学术论文 · 舒适阅读",
+						aliases: ["公文", "论文", "模板"],
+						build: (st) => {
+							st.addButton((b) => b.setButtonText("选择模板").onClick(() => new TemplateModal(this.app, TEMPLATES, (c) => {
+							if (c) {
+								plugin.applyTemplate(c);
+								this.refresh();
+							}
+						}).open()));
+						},
+					},
+				],
+			},
+			{
+				heading: "按笔记使用不同样式",
+				rows: [
+					{
+						name: "给单篇笔记指定样式集",
+						desc: () => "打开一篇笔记，运行命令「给当前笔记指定样式集」，这篇笔记就会改用选中的样式集，其余笔记不受影响。也可以在样式编辑器顶部的样式集菜单里操作。",
+						aliases: ["cssclasses"],
+					},
+				],
+			},
+			{
+				heading: "高级",
+				rows: [
+					{
+						name: "降低优先级以兼容主题",
+						desc: () => "开启后，主题自带的排版细节会优先于这里的设置。只有在样式与主题冲突、显示异常时才需要开启。",
+						build: (st) => {
+							st.addToggle((t) => t.setValue(store.state.reducePriority).onChange((v) => store.update("切换优先级", (x) => (x.reducePriority = v))));
+						},
+					},
+					{
+						name: "重新显示新手引导",
+						desc: () => "下次打开样式编辑器时显示欢迎页和模板选择",
+						build: (st) => {
+							st.addButton((b) => b.setButtonText("重新显示").onClick(() => {
+							store.update("重新显示引导", (x) => (x.onboarded = false), { undoable: false, styleChanged: false });
+							new Notice("下次打开样式编辑器时会显示欢迎页");
+						}));
+						},
+					},
+					{
+						name: "重置全部样式",
+						desc: () => "清空当前样式集的所有自定义，恢复跟随主题（可以撤销）。样式通过插件生效，停用插件后笔记恢复主题原样；设置会保留，重新启用即恢复。",
+						build: (st) => {
+							st.addButton((b) => b.setButtonText("重置").setClass("mod-warning").onClick(() => {
+							void plugin.resetAll().then(() => this.refresh());
+						}));
+						},
+					},
+				],
+			},
+			{
+				heading: "关于作者",
+				rows: [
+					{
+						name: `版心由 ${AUTHOR.name} 制作`,
+						desc: () => `更多排版模板、使用技巧和更新预告，欢迎关注公众号「${AUTHOR.wechat}」和小红书「${AUTHOR.xiaohongshu}」。使用中遇到问题、想要新模板，也可以在那里留言。`,
+						aliases: [AUTHOR.wechat],
+					},
+				],
+			},
+		];
+	}
+
+	private static fill(st: Setting, row: SettingRow) {
+		st.setName(row.name);
+		if (row.desc) st.setDesc(row.desc());
+		row.build?.(st);
+	}
+
+	/** Obsidian 1.13+：声明式设置，可被设置搜索找到 */
+	getSettingDefinitions(): SettingDefinitionItem[] {
+		return this.sections().map((sec): SettingDefinitionItem => ({
+			type: "group",
+			heading: sec.heading,
+			cls: "doc-style-setting-group",
+			items: sec.rows.map((row) => ({
+				name: row.name,
+				desc: row.desc?.(),
+				aliases: row.aliases,
+				render: (st: Setting) => DocStyleSettingTab.fill(st, row),
+			})),
+		}));
+	}
+
+	/** Obsidian 1.13 以下：命令式渲染 */
 	display() {
 		const { containerEl } = this;
 		containerEl.empty();
-		const d: PluginData = this.plugin.store.state;
-		const s = activeSet(d);
+		for (const sec of this.sections()) {
+			if (sec.heading) new Setting(containerEl).setName(sec.heading).setHeading();
+			for (const row of sec.rows) DocStyleSettingTab.fill(new Setting(containerEl), row);
+		}
+	}
 
-		containerEl.createEl("p", {
-			cls: "doc-style-setting-intro",
-			text: "像 Word 一样用图形界面设置标题、正文、引用等样式。所有属性默认跟随主题，只有改过的才会生效；修改立即对整个笔记库生效，可以撤销。",
-		});
-
-		const summary = containerEl.createDiv({ cls: "doc-style-setting-summary" });
-		const customized = Object.entries(s.elements).filter(([, e]) => isElementCustomized(e)).map(([k]) => elementName(k as ElementKey));
-		summary.createDiv({ text: `当前样式集：「${s.name}」（共 ${d.sets.length} 个样式集）` });
-		summary.createDiv({ cls: "setting-item-description", text: customized.length ? `已自定义：${customized.join("、")}` : "还没有任何自定义，全部跟随主题。" });
-		if (s.options.numbering.style !== "none") summary.createDiv({ cls: "setting-item-description", text: `标题编号：${s.options.numbering.style === "gongwen" ? "公文式" : "论文式"}，从标题 ${s.options.numbering.startLevel} 开始` });
-
-		new Setting(containerEl).setName("打开样式编辑器").setDesc("在弹窗中编辑").addButton((b) => b.setButtonText("打开").setCta().onClick(() => this.plugin.openModal()));
-		new Setting(containerEl).setName("在右侧栏打开").setDesc("边改边看真实笔记，不会被弹窗遮挡").addButton((b) => b.setButtonText("打开").onClick(() => void this.plugin.activateView()));
-		new Setting(containerEl).setName("套用模板").setDesc("国标公文 · 学术论文 · 舒适阅读").addButton((b) =>
-			b.setButtonText("选择模板").onClick(() => new TemplateModal(this.app, TEMPLATES, (c) => {
-				if (c) {
-					this.plugin.applyTemplate(c);
-					this.display();
-				}
-			}).open()),
-		);
-
-		new Setting(containerEl).setName("按笔记使用不同样式").setHeading();
-		containerEl.createEl("p", {
-			cls: "setting-item-description",
-			text: "打开一篇笔记，运行命令「给当前笔记指定样式集」，这篇笔记就会改用选中的样式集，其余笔记不受影响。也可以在样式编辑器顶部的样式集菜单里操作。",
-		});
-
-		new Setting(containerEl).setName("高级").setHeading();
-		new Setting(containerEl)
-			.setName("降低优先级以兼容主题")
-			.setDesc("开启后，主题自带的排版细节会优先于这里的设置。只有在样式与主题冲突、显示异常时才需要开启。")
-			.addToggle((t) =>
-				t.setValue(d.reducePriority).onChange((v) => this.plugin.store.update("切换优先级", (x) => (x.reducePriority = v))),
-			);
-		new Setting(containerEl)
-			.setName("重新显示新手引导")
-			.setDesc("下次打开样式编辑器时显示欢迎页和模板选择")
-			.addButton((b) => b.setButtonText("重新显示").onClick(() => {
-				this.plugin.store.update("重新显示引导", (x) => (x.onboarded = false), { undoable: false, styleChanged: false });
-				new Notice("下次打开样式编辑器时会显示欢迎页");
-			}));
-		new Setting(containerEl)
-			.setName("重置全部样式")
-			.setDesc("清空当前样式集的所有自定义，恢复跟随主题（可以撤销）")
-			.addButton((b) => b.setButtonText("重置").setWarning().onClick(async () => {
-				await this.plugin.resetAll();
-				this.display();
-			}));
-		containerEl.createEl("p", { cls: "setting-item-description", text: "说明：样式通过插件生效，停用插件后笔记恢复主题原样；设置会保留，重新启用即恢复。" });
-
-		new Setting(containerEl).setName("关于作者").setHeading();
-		const about = containerEl.createDiv({ cls: "doc-style-about" });
-		about.createDiv({ text: `版心由 ${AUTHOR.name} 制作。` });
-		about.createDiv({ cls: "setting-item-description", text: `更多排版模板、使用技巧和更新预告，欢迎关注公众号「${AUTHOR.wechat}」和小红书「${AUTHOR.xiaohongshu}」。使用中遇到问题、想要新模板，也可以在那里留言。` });
+	/** 数据变化后刷新：新版用 update()，旧版重新 display() */
+	private refresh() {
+		const tab = this as unknown as { update?: () => void; display: () => void };
+		if (typeof tab.update === "function") tab.update();
+		else tab.display();
 	}
 }

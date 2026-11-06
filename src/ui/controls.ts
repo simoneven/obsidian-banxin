@@ -41,7 +41,7 @@ function btn(parent: HTMLElement, cls: string, text?: string, icon?: string): HT
 	return b;
 }
 
-function numInput(parent: HTMLElement, min: number, max: number, step: number, cls = "doc-style-num"): HTMLInputElement {
+function numInput(parent: HTMLElement, min: number, max: number, step: number, cls = "doc-style-numinput"): HTMLInputElement {
 	const n = parent.createEl("input", { cls, type: "number" });
 	n.min = String(min);
 	n.max = String(max);
@@ -199,8 +199,8 @@ function lineHeightControl(root: HTMLElement, ctx: ControlCtx, onChange: OnChang
 	const show = () => {
 		bMul.toggleClass("is-active", mode === "multiple");
 		bFix.toggleClass("is-active", mode === "fixed");
-		mulBox.toggleClass("is-hidden", mode !== "multiple");
-		fixBox.toggleClass("is-hidden", mode !== "fixed");
+		mulBox.toggle(mode === "multiple");
+		fixBox.toggle(mode === "fixed");
 		range.value = String(multiple);
 		mulNum.value = String(multiple);
 		fixNum.value = String(fixed);
@@ -262,7 +262,7 @@ function lineHeightControl(root: HTMLElement, ctx: ControlCtx, onChange: OnChang
 function indentControl(root: HTMLElement, def: FieldDef, onChange: OnChange): Control {
 	let value = 2;
 	const sw = switchControl(root, def.label, (on) => {
-		box.toggleClass("is-hidden", !on);
+		box.toggle(on);
 		if (on) {
 			if (!value) value = 2;
 			num.value = String(value);
@@ -284,7 +284,7 @@ function indentControl(root: HTMLElement, def: FieldDef, onChange: OnChange): Co
 		set: (v) => {
 			const n = typeof v === "number" ? v : 0;
 			sw.input.checked = n > 0;
-			box.toggleClass("is-hidden", n <= 0);
+			box.toggle(n > 0);
 			if (n > 0) value = n;
 			num.value = String(value);
 		},
@@ -389,7 +389,8 @@ function fontControl(root: HTMLElement, def: FieldDef, ctx: ControlCtx, onChange
 	const kind = def.fontKind ?? "latin";
 	const button = btn(root, "doc-style-font-btn doc-style-popover-anchor");
 	const label = button.createSpan({ cls: "doc-style-font-label" });
-	const missingTag = button.createSpan({ cls: "doc-style-tag is-warn is-hidden", text: "未安装" });
+	const missingTag = button.createSpan({ cls: "doc-style-tag is-warn", text: "未安装" });
+	missingTag.hide();
 	const caret = button.createSpan({ cls: "doc-style-font-caret" });
 	setIcon(caret, "chevron-down");
 
@@ -398,7 +399,7 @@ function fontControl(root: HTMLElement, def: FieldDef, ctx: ControlCtx, onChange
 		label.setText(v ? displayFontName(v) : hint ? `跟随主题 · ${displayFontName(hint)}` : "跟随主题");
 		label.style.setProperty("--ds-font", v ? `"${v}"` : hint ? `"${hint}"` : "inherit");
 		const missing = !!v && !isFontInstalled(v);
-		missingTag.toggleClass("is-hidden", !missing);
+		missingTag.toggle(missing);
 		setTooltip(button, missing ? `本机没有安装「${v}」，会回退到主题字体` : v || "跟随主题");
 	};
 	const pick = (name: string) => {
@@ -523,9 +524,10 @@ function buildFontMenu(pop: Popover, kind: "cjk" | "latin", current: string, ctx
 	const manual = foot.createEl("button", { cls: "doc-style-font-item is-manual", attr: { type: "button" } });
 	setIcon(manual.createSpan(), "pencil");
 	manual.createSpan({ text: "手动输入字体名…" });
-	manual.addEventListener("click", async () => {
-		const v = await promptText(ctx.app, { title: "输入字体名", desc: "中文名或英文名都可以，例如「方正小标宋简体」或「Times New Roman」。未安装时会回退到主题字体。", placeholder: "字体名" });
-		if (v) onPick(v);
+	manual.addEventListener("click", () => {
+		void promptText(ctx.app, { title: "输入字体名", desc: "中文名或英文名都可以，例如「方正小标宋简体」或「Times New Roman」。未安装时会回退到主题字体。", placeholder: "字体名" }).then((v) => {
+			if (v) onPick(v);
+		});
 	});
 	search.addEventListener("input", render);
 	render();

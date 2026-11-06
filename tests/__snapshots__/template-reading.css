@@ -5,8 +5,13 @@
 @font-face { font-family: "DocStyleFont_s8dqin"; font-weight: 700; src: local("LXGW WenKai Bold"), local("LXGWWenKai-Bold"), local("LXGW WenKai Lite Bold"), local("LXGWWenKaiLite-Bold"), local("LXGW WenKai Screen Bold"), local("LXGWWenKaiScreen-Bold"); unicode-range: U+2E80-2EFF, U+3000-303F, U+3040-30FF, U+3100-312F, U+31C0-31EF, U+3200-32FF, U+3300-33FF, U+3400-4DBF, U+4E00-9FFF, U+F900-FAFF, U+FE30-FE4F, U+FF00-FFEF, U+20000-2A6DF, U+2014-2015, U+2018-2019, U+201C-201D, U+2026; }
 
 .inline-title,
+.doc-style-preview.doc-style-force-light .inline-title {
+  font-family: "DocStyleFont_1qzub1o", "思源宋体", "Source Han Serif SC", "Source Han Serif CN", "Noto Serif CJK SC", "Noto Serif SC", var(--font-text) !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.02em !important;
+}
+
 .markdown-rendered h1,
-.doc-style-preview.doc-style-force-light .inline-title,
 .doc-style-preview.doc-style-force-light .markdown-rendered h1 {
   font-family: "DocStyleFont_1qzub1o", "思源宋体", "Source Han Serif SC", "Source Han Serif CN", "Noto Serif CJK SC", "Noto Serif SC", var(--font-text) !important;
   font-weight: 700 !important;
@@ -293,6 +298,12 @@ body,
 }
 
 @media print {
+	.inline-title {
+	  font-family: "DocStyleFont_1qzub1o", "思源宋体", "Source Han Serif SC", "Source Han Serif CN", "Noto Serif CJK SC", "Noto Serif SC", var(--font-text) !important;
+	  font-weight: 700 !important;
+	  letter-spacing: 0.02em !important;
+	}
+
 	h1 {
 	  font-family: "DocStyleFont_1qzub1o", "思源宋体", "Source Han Serif SC", "Source Han Serif CN", "Noto Serif CJK SC", "Noto Serif SC", var(--font-text) !important;
 	  font-weight: 700 !important;

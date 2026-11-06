@@ -3,7 +3,7 @@ import { createRequire } from "module";
 import path from "path";
 import fs from "fs";
 const require = createRequire(import.meta.url);
-const { chromium } = require("/opt/npm-tools/node_modules/playwright");
+const { chromium } = require("playwright");
 
 const OUT = process.argv[2] ?? "/tmp/shots";
 fs.mkdirSync(OUT, { recursive: true });
@@ -24,11 +24,11 @@ await page.goto(url);
 await page.evaluate(() => window.bootPlugin(null));
 await page.evaluate(() => {
 	const md = ["# 一级标题", "## 二级标题", "正文段落，中英文混排 English 2026，“引号”——破折号……", "第二行（段内换行）", "", "> 引用的文字", "", "- 列表项", "", "| 项目 | 数值 |", "| --- | --- |", "| 行一 | 1 |"].join("\n");
-	document.getElementById("note").insertAdjacentHTML("beforeend", window.renderMd(md));
+	document.getElementById("note").insertAdjacentHTML("beforeend", '<div class="inline-title">文章标题示例</div>' + window.renderMd(md));
 });
 
 const px = (sel, prop = "font-size") => page.evaluate(([s, p]) => { const e = document.querySelector(s); return e ? parseFloat(getComputedStyle(e)[p === "font-size" ? "fontSize" : p]) : null; }, [sel, prop]);
-const css = () => page.evaluate(() => document.getElementById("doc-style-generated")?.textContent ?? "");
+const css = () => page.evaluate(() => window.__plugin.currentCss ?? "");
 
 /* ---------- 欢迎页 ---------- */
 await page.evaluate(() => window.__plugin.openModal());
@@ -58,11 +58,32 @@ await page.locator(".doc-style-field").filter({ hasText: "字号" }).locator("se
 await page.waitForTimeout(50);
 check("H2 设三号（16 磅）→ 阅读视图 21.33px", Math.abs((await px("#note h2")) - 21.333) < 0.1, String(await px("#note h2")));
 check("编辑视图 H2 行 21.33px", Math.abs((await px("#live .HyperMD-header-2")) - 21.333) < 0.1, String(await px("#live .HyperMD-header-2")));
+/* ---------- 文章标题（0.5.4） ---------- */
+await page.locator('.doc-style-tree-item[data-key="h1"]').click();
+await page.locator(".doc-style-field").filter({ hasText: "字号" }).locator("select").selectOption("22");
+await page.waitForTimeout(50);
+const titleBase = await px("#note .inline-title");
+check("新样式集：改标题 1 字号，文章标题不受影响", Math.abs((await px("#note h1")) - 29.333) < 0.1 && Math.abs(titleBase - 29.333) > 0.5, `h1 ${await px("#note h1")} / title ${titleBase}`);
+await page.locator('.doc-style-tree-item[data-key="title"]').click();
+check("元素列表里有「文章标题」，面板里有「跟随标题 1」开关", (await page.locator(".doc-style-props-title").textContent()) === "文章标题" && (await page.locator(".doc-style-field.is-option").filter({ hasText: "跟随标题 1" }).count()) === 1);
+await page.screenshot({ path: `${OUT}/03b-title.png` });
+await page.locator(".doc-style-field.is-option").filter({ hasText: "跟随标题 1" }).locator(".doc-style-switch").click();
+await page.waitForTimeout(50);
+check("打开「跟随标题 1」：文章标题沿用标题 1 字号，并标注来源", Math.abs((await px("#note .inline-title")) - 29.333) < 0.1 && (await page.locator(".doc-style-field").filter({ hasText: "字号" }).locator(".doc-style-field-status").textContent()) === "继承自标题 1");
+await page.locator(".doc-style-field").filter({ hasText: "字号" }).locator("select").selectOption("26");
+await page.waitForTimeout(50);
+check("文章标题单独设一号（26 磅）→ 34.67px，标题 1 仍为 29.33px", Math.abs((await px("#note .inline-title")) - 34.667) < 0.1 && Math.abs((await px("#note h1")) - 29.333) < 0.1, `title ${await px("#note .inline-title")} / h1 ${await px("#note h1")}`);
+await page.locator(".doc-style-field.is-option").filter({ hasText: "跟随标题 1" }).locator(".doc-style-switch").click();
+await page.waitForTimeout(50);
+check("关闭「跟随标题 1」后单独设置的字号保留", Math.abs((await px("#note .inline-title")) - 34.667) < 0.1);
+await page.screenshot({ path: `${OUT}/03c-title-set.png` });
+await page.locator('.doc-style-tree-item[data-key="h2"]').click();
+
 check("编辑视图 H2 内层 span 不叠乘（R02）", Math.abs((await px("#live .HyperMD-header-2 .cm-header:last-child")) - 21.333) < 0.1, String(await px("#live .HyperMD-header-2 .cm-header:last-child")));
 
 await page.locator('.doc-style-tree-item[data-key="blockquote"]').click();
-await page.locator(".doc-style-field").filter({ hasText: "字号" }).locator("input.doc-style-num").fill("14");
-await page.locator(".doc-style-field").filter({ hasText: "字号" }).locator("input.doc-style-num").press("Enter");
+await page.locator(".doc-style-field").filter({ hasText: "字号" }).locator("input.doc-style-numinput").fill("14");
+await page.locator(".doc-style-field").filter({ hasText: "字号" }).locator("input.doc-style-numinput").press("Enter");
 await page.waitForTimeout(50);
 check("引用块 14 磅 → 内层段落 18.67px，不叠乘（R02）", Math.abs((await px("#note blockquote p")) - 18.667) < 0.1, String(await px("#note blockquote p")));
 
@@ -74,9 +95,10 @@ await page.evaluate(() => document.body.style.removeProperty("--font-text-size")
 /* ---------- 首行缩进开关（R04） ---------- */
 await page.locator('.doc-style-tree-item[data-key="p"]').click();
 const indentRow = page.locator(".doc-style-field").filter({ hasText: "首行缩进" });
-const hiddenBefore = await indentRow.locator(".doc-style-inline").evaluate((e) => e.classList.contains("is-hidden"));
+const hiddenBefore = await indentRow.locator(".doc-style-inline").evaluate((e) => e.style.display === "none");
 await indentRow.locator(".doc-style-switch").click();
-const hiddenAfter = await indentRow.locator(".doc-style-inline").evaluate((e) => e.classList.contains("is-hidden"));
+await page.waitForTimeout(50);
+const hiddenAfter = await indentRow.locator(".doc-style-inline").evaluate((e) => e.style.display === "none");
 check("首行缩进开关打开后数字框立即出现（R04）", hiddenBefore && !hiddenAfter);
 check("阅读视图首行缩进 2 字符", Math.abs((await px("#note p", "textIndent")) - 32) < 0.5, String(await px("#note p", "textIndent")));
 check("编辑视图首行缩进生效（R15）", Math.abs((await px("#live .cm-line:not([class*=HyperMD-])", "textIndent")) - 32) < 0.5);
@@ -134,6 +156,11 @@ c = await css();
 check("公文模板：正文固定行距 28 磅", c.includes("line-height: calc(var(--font-text-size) * 2.3333)"));
 const pvNums = await page.locator(".doc-style-preview .doc-style-num").allTextContents();
 check("预览出现公文式编号（R26）", pvNums.join("") .includes("一、"), pvNums.join(" "));
+const numVsHead = await page.evaluate(() => [...document.querySelectorAll(".doc-style-preview h2 .doc-style-num, .doc-style-preview h3 .doc-style-num")].map((n) => {
+	const a = getComputedStyle(n), b = getComputedStyle(n.parentElement);
+	return { t: n.textContent, size: a.fontSize === b.fontSize, fam: a.fontFamily === b.fontFamily, w: a.fontWeight === b.fontWeight, c: a.color === b.color, s: a.fontSize + " vs " + b.fontSize };
+}));
+check("阅读视图：编号与所在标题同字体、同字号、同字重、同颜色", numVsHead.length > 0 && numVsHead.every((x) => x.size && x.fam && x.w && x.c), JSON.stringify(numVsHead));
 await page.screenshot({ path: `${OUT}/08-gongwen.png` });
 
 /* ---------- 预览暗色 + 编辑模式（R16） ---------- */
@@ -145,6 +172,12 @@ await page.screenshot({ path: `${OUT}/09-preview-dark.png` });
 await page.locator(".doc-style-pv-toggles").getByRole("button", { name: "编辑", exact: true }).click();
 await page.waitForTimeout(200);
 await page.screenshot({ path: `${OUT}/10-preview-editing.png` });
+const simNum = await page.evaluate(() => [...document.querySelectorAll(".doc-style-preview .cm-line .doc-style-num")].map((n) => {
+	const t = n.nextElementSibling;
+	const a = getComputedStyle(n), b = getComputedStyle(t);
+	return a.fontSize === b.fontSize && a.fontFamily === b.fontFamily && a.color === b.color ? "ok" : `${n.textContent} ${a.fontSize}/${b.fontSize}`;
+}));
+check("编辑视图预览：编号与标题文字同字体、同字号", simNum.length > 0 && simNum.every((x) => x === "ok"), simNum.join(" "));
 await page.locator(".doc-style-pv-toggles").getByRole("button", { name: "明", exact: true }).click();
 await page.locator(".doc-style-pv-toggles").getByRole("button", { name: "阅读", exact: true }).click();
 
@@ -160,7 +193,7 @@ await page.locator(".menu-item", { hasText: "复制当前样式集" }).click();
 await page.waitForTimeout(100);
 check("复制样式集并切换（R22）", await page.evaluate(() => window.__plugin.store.state.sets.length === 2 && window.__plugin.store.state.sets[1].id === window.__plugin.store.state.activeSetId));
 c = await css();
-check("非当前样式集生成按笔记生效的规则（R24）", await page.evaluate(() => { const s = window.__plugin.store.state.sets[0]; return document.getElementById("doc-style-generated").textContent.includes(`.markdown-rendered.${s.cssClass} h2`); }));
+check("非当前样式集生成按笔记生效的规则（R24）", await page.evaluate(() => { const s = window.__plugin.store.state.sets[0]; return window.__plugin.currentCss.includes(`.markdown-rendered.${s.cssClass} h2`); }));
 
 /* ---------- 重置 + 撤销提示 ---------- */
 await page.locator(".doc-style-more").click();
@@ -229,6 +262,22 @@ const cmNums = await p2.evaluate(() => [...document.querySelectorAll("#cm-test .
 check("编辑视图标题编号（不改原文，跳过代码块）（R26）", cmNums.join("|") === "1 |1.1 |1.2 |2 ", cmNums.join("|"));
 const docUnchanged = await p2.evaluate(() => window.__ed.state.doc.toString().startsWith("# 绪论"));
 check("编号不改动 Markdown 原文", docUnchanged);
+// 与同一行里的标题文字比较：在行内放一个与 Obsidian 标题文字相同类名的参照 span
+const cmNumSize = await p2.evaluate(() => [...document.querySelectorAll("#cm-test .doc-style-num")].map((n) => {
+	const lv = [...n.classList].find((c) => /^cm-header-\d$/.test(c));
+	const ref = n.closest(".cm-line").createSpan({ cls: `cm-header ${lv}`, text: "参照" });
+	const ok = getComputedStyle(n).fontSize === getComputedStyle(ref).fontSize && getComputedStyle(n).fontFamily === getComputedStyle(ref).fontFamily;
+	ref.remove();
+	return ok;
+}));
+check("编辑器里的编号与标题文字同字号、同字体（带 cm-header 类）", cmNumSize.length === 4 && cmNumSize.every(Boolean), JSON.stringify(cmNumSize));
+
+/* ---------- 设置页（声明式定义，供 1.13+ 设置搜索） ---------- */
+const defs = await p2.evaluate(() => {
+	const items = window.__plugin.settingTabs[0].getSettingDefinitions();
+	return items.flatMap((g) => g.items.map((i) => ({ name: i.name, render: typeof i.render === "function", desc: !!i.desc })));
+});
+check("getSettingDefinitions 返回可搜索的设置项", defs.length >= 8 && defs.every((d) => d.render && d.name) && defs.some((d) => d.name === "套用模板"), defs.map((d) => d.name).join("、"));
 
 check("全程无运行时错误", errors.length === 0, errors.slice(0, 5).join(" | "));
 await browser.close();

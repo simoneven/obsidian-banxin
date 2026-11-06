@@ -26,9 +26,11 @@ function hasLineHeight(p: StyleProps): boolean {
 	return has(p, "lineHeight") || has(p, "lineHeightPt");
 }
 
-/** 继承链：元素自身之后依次查询的层 */
-function chain(key: ElementKey): ElementKey[] {
-	return getElement(key).inheritsFrom;
+/** 继承链：元素自身之后依次查询的层。文章标题开启「跟随标题 1」时先查标题 1 */
+function chain(set: StyleSet, key: ElementKey): ElementKey[] {
+	const base = getElement(key).inheritsFrom;
+	if (key === "title" && set.options.h1InlineTitle) return ["h1", ...base];
+	return base;
 }
 
 function canInherit(key: ElementKey, from: ElementKey, prop: PropKey): boolean {
@@ -39,7 +41,7 @@ function canInherit(key: ElementKey, from: ElementKey, prop: PropKey): boolean {
 /** 解析后的有效属性（不含主题值） */
 export function resolveProps(set: StyleSet, key: ElementKey, mode: Mode): StyleProps {
 	const out: StyleProps = { ...ownProps(set, key, mode) };
-	const layers = chain(key);
+	const layers = chain(set, key);
 	const lhOwned = hasLineHeight(out);
 	let lhDone = lhOwned;
 	for (const from of layers) {
@@ -63,7 +65,7 @@ export function sourceOf(set: StyleSet, key: ElementKey, mode: Mode, prop: PropK
 	const isLh = prop === "lineHeight" || prop === "lineHeightPt";
 	const test = (p: StyleProps) => (isLh ? hasLineHeight(p) : has(p, prop));
 	if (test(ownProps(set, key, mode))) return { kind: "self" };
-	for (const from of chain(key)) {
+	for (const from of chain(set, key)) {
 		if (!canInherit(key, from, isLh ? "lineHeight" : prop)) continue;
 		if (test(ownProps(set, from, mode))) return { kind: "element", from };
 	}

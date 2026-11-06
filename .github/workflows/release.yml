@@ -1,0 +1,59 @@
+# 发布流程：改好 manifest.json / package.json / versions.json 的版本号并提交后，
+#   git tag 0.5.4 && git push origin 0.5.4
+# 这里会自动：检查版本号 → lint → 测试 → 构建 → 生成构建来源证明（artifact attestation）
+# → 创建 GitHub Release，只上传 Obsidian 需要的 main.js、manifest.json、styles.css 三个文件。
+# 注意：标签名必须与 manifest.json 的 version 完全一致（不带 v 前缀）。
+
+name: Release
+
+on:
+  push:
+    tags:
+      - "*"
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # 创建 Release
+      id-token: write # 生成证明需要的 OIDC 令牌
+      attestations: write # 写入构建来源证明
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22.x"
+          cache: npm
+
+      - name: 标签与 manifest 版本号一致
+        run: |
+          tag="${GITHUB_REF#refs/tags/}"
+          ver=$(node -p "require('./manifest.json').version")
+          if [ "$tag" != "$ver" ]; then
+            echo "::error::标签 $tag 与 manifest.json 的版本号 $ver 不一致"
+            exit 1
+          fi
+
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
+
+      - name: 生成构建来源证明
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: |
+            main.js
+            manifest.json
+            styles.css
+
+      - name: 创建 Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          tag="${GITHUB_REF#refs/tags/}"
+          # 用 CHANGELOG.md 里这个版本的段落作为发布说明
+          awk -v v="$tag" '$0 ~ "^## "v"( |$)" {f=1; next} /^## / {f=0} f' CHANGELOG.md > notes.md
+          [ -s notes.md ] || echo "版心 $tag" > notes.md
+          gh release create "$tag" --title "$tag" --notes-file notes.md main.js manifest.json styles.css

@@ -31,10 +31,7 @@ function numbersCached(path: string, text: string, set: StyleSet): Map<number, s
 export function setNumberSpan(h: HTMLElement, text: string | undefined) {
 	h.querySelectorAll(`:scope > .${NUM_CLASS}`).forEach((s) => s.remove());
 	if (!text) return;
-	const span = createEl("span");
-	span.className = NUM_CLASS;
-	span.textContent = text;
-	span.setAttribute("aria-hidden", "true");
+	const span = createSpan({ cls: NUM_CLASS, text, attr: { "aria-hidden": "true" } });
 	h.prepend(span);
 }
 
@@ -74,18 +71,15 @@ export function numberRendered(root: HTMLElement, markdown: string, set: StyleSe
 /* ----------------------------- 编辑视图 ----------------------------- */
 
 class NumWidget extends WidgetType {
-	constructor(readonly text: string) {
+	constructor(readonly text: string, readonly level: number) {
 		super();
 	}
 	eq(other: NumWidget) {
-		return other.text === this.text;
+		return other.text === this.text && other.level === this.level;
 	}
 	toDOM() {
-		const span = createEl("span");
-		span.className = `${NUM_CLASS} cm-${NUM_CLASS}`;
-		span.textContent = this.text;
-		span.setAttribute("aria-hidden", "true");
-		return span;
+		// 带上与标题文字相同的 cm-header 类：主题给标题文字设的字体、颜色同样作用于编号
+		return createSpan({ cls: `${NUM_CLASS} cm-${NUM_CLASS} cm-header cm-header-${this.level}`, text: this.text, attr: { "aria-hidden": "true" } });
 	}
 	ignoreEvent() {
 		return false;
@@ -118,13 +112,15 @@ export function numberingEditorExtension(resolve: SetResolver, version: () => nu
 				const doc = view.state.doc;
 				const lines: string[] = [];
 				for (let i = 1; i <= doc.lines; i++) lines.push(doc.line(i).text);
-				const nums = computeNumbers(scanHeadings(lines), style, startLevel);
+				const heads = scanHeadings(lines);
+				const levels = new Map(heads.map((h) => [h.line, h.level]));
+				const nums = computeNumbers(heads, style, startLevel);
 				const sorted = Array.from(nums.entries()).sort((a, b) => a[0] - b[0]);
 				for (const [lineIdx, text] of sorted) {
 					const line = doc.line(lineIdx + 1);
 					const m = line.text.match(/^\s{0,3}#{1,6}\s+/);
 					const pos = line.from + (m ? m[0].length : 0);
-					b.add(pos, pos, Decoration.widget({ widget: new NumWidget(text), side: -1 }));
+					b.add(pos, pos, Decoration.widget({ widget: new NumWidget(text, levels.get(lineIdx) ?? 1), side: -1 }));
 				}
 				return b.finish();
 			}

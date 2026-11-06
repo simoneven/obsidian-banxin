@@ -41,13 +41,14 @@ export function defaultLatinFont(): string {
 
 /** 用 DOM API 搭一份最小样稿（不用 innerHTML） */
 function buildSample(view: HTMLElement) {
+	view.createDiv({ cls: "inline-title", text: "T" });
 	for (let i = 1; i <= 6; i++) view.createEl(("h" + i) as keyof HTMLElementTagNameMap, { text: "H" });
 	view.createEl("p", { text: "P", attr: { "data-k": "p" } });
 	view.createEl("ul").createEl("li", { text: "L" });
 	view.createEl("blockquote").createEl("p", { text: "Q" });
 	view.createEl("table").createEl("tbody").createEl("tr").createEl("td", { text: "T" });
 	view.createDiv({ cls: "callout" }).createDiv({ cls: "callout-content" }).createEl("p", { text: "C" });
-	view.createEl("pre").createEl("code", { text: "c" });
+	view.createEl("pre").createEl("code", { text: "C" });
 	const last = view.createEl("p");
 	last.createEl("strong", { text: "B" });
 	last.createEl("a", { cls: "internal-link", text: "A", href: "#" });
@@ -106,6 +107,7 @@ export function probeTheme(): ThemeValues {
 	try {
 		const basePx = parseFloat(cssVar(document.body, "--font-text-size")) || parseFloat(getComputedStyle(view).fontSize) || 16;
 		const els: Partial<Record<ElementKey, StyleProps>> = {};
+		els.title = read(view.querySelector(".inline-title"), basePx, "title");
 		for (let i = 1; i <= 6; i++) els[("h" + i) as ElementKey] = read(view.querySelector("h" + i), basePx, "h" + i as ElementKey);
 		els.p = read(view.querySelector('p[data-k="p"]'), basePx, "p");
 		els.list = read(view.querySelector("li"), basePx, "list");

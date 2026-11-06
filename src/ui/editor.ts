@@ -5,11 +5,11 @@
 
 import { App, Component, Menu, Notice, setIcon, setTooltip } from "obsidian";
 import {
-	AUTHOR, ElementKey, ELEMENTS, elementName, FieldKey, getElement, HEADING_KEYS, isHeading, PropKey,
+	AUTHOR, ElementKey, ELEMENTS, elementName, FieldKey, getElement, HEADING_KEYS, isHeadingLike, PropKey,
 } from "../constants";
 import { probeTheme, invalidateProbe } from "../probe";
 import { resolveProps, sourceOf, Mode, ownProps } from "../resolve";
-import { activeSet, isElementCustomized, PluginData, StyleProps, StyleSet, NumberingStyle } from "../schema";
+import { activeSet, clone, isElementCustomized, PluginData, StyleProps, StyleSet, NumberingStyle } from "../schema";
 import { Store } from "../store";
 import { TEMPLATES } from "../templates";
 import { contrastRatio } from "../units";
@@ -295,7 +295,7 @@ export class StyleEditor {
 		}
 		this.treeCount.setText(`已自定义 ${custom}/${ELEMENTS.length - 1}`);
 		const globalCustom = isElementCustomized(this.set.elements.global);
-		this.treeHint.toggleClass("is-hidden", custom > 0 || globalCustom);
+		this.treeHint.toggle(!(custom > 0 || globalCustom));
 		this.treeHint.setText("还没有任何自定义。建议从「全局」开始：先选中文字体，所有标题和正文会一起变化；再按需调整各级标题。");
 	}
 
@@ -304,7 +304,7 @@ export class StyleEditor {
 		if (key === "global" || key === "inline" || key === "code") return;
 		const p = resolveProps(this.set, key, "light");
 		if (p.fontFamilyCJK || p.fontFamilyLatin) el.style.setProperty("--ds-font", [p.fontFamilyLatin, p.fontFamilyCJK].filter(Boolean).map((f) => `"${f}"`).join(", "));
-		const pt = p.fontSize ?? (probeTheme().elements[key]?.fontSize as number | undefined);
+		const pt = p.fontSize ?? probeTheme().elements[key]?.fontSize;
 		if (pt) el.style.setProperty("--ds-tree-size", `${Math.min(17, Math.max(11.5, 9 + pt * 0.32))}px`);
 		const w = p.fontWeight ?? probeTheme().elements[key]?.fontWeight;
 		if (w) el.style.setProperty("--ds-tree-weight", w === "700" ? "650" : "400");
@@ -316,7 +316,7 @@ export class StyleEditor {
 		this.modeTab = e.separate ? (this.modeTab === "dark" ? "dark" : "light") : "shared";
 		this.renderTree();
 		this.renderProps();
-		(this.treeList.querySelector(`[data-key="${key}"]`) as HTMLElement | null)?.focus();
+		this.treeList.querySelector<HTMLElement>(`[data-key="${key}"]`)?.focus();
 	}
 
 	/* ----------------------------- 属性面板 ----------------------------- */
@@ -335,6 +335,7 @@ export class StyleEditor {
 		this.renderModeTabs(head);
 		const scroll = c.createDiv({ cls: "doc-style-props-scroll" });
 		if (def.desc) scroll.createDiv({ cls: "doc-style-props-desc", text: def.desc });
+		if (this.current === "title") this.renderTitleOptions(scroll);
 		if (this.modeTab !== "shared") {
 			scroll.createDiv({ cls: "doc-style-props-desc is-mode", text: this.modeTab === "dark" ? "正在编辑暗色模式下的样式。" : "正在编辑明色模式下的样式；暗色模式有单独的一套。" });
 		}
@@ -395,7 +396,7 @@ export class StyleEditor {
 			this.host.store.update(`分开设置「${elementName(key)}」的明暗`, (d) => {
 				const el = activeSet(d).elements[key];
 				el.separate = true;
-				el.dark = JSON.parse(JSON.stringify(el.light));
+				el.dark = clone(el.light);
 			});
 		}
 		this.modeTab = v;
@@ -403,7 +404,7 @@ export class StyleEditor {
 	}
 
 	private controlCtx(): ControlCtx {
-		const heading = isHeading(this.current);
+		const heading = isHeadingLike(this.current);
 		const minContrast = this.current === "code" || this.current === "global" ? 4.5 : heading || this.current === "inline" ? 3 : 4.5;
 		return {
 			app: this.host.app,
@@ -414,7 +415,7 @@ export class StyleEditor {
 				return wantDark === t.isDark ? t.background : t.otherBackground;
 			},
 			minContrast,
-			fontSizePt: () => (resolveProps(this.set, this.current, this.mode).fontSize ?? (probeTheme().elements[this.current]?.fontSize as number | undefined) ?? 12),
+			fontSizePt: () => resolveProps(this.set, this.current, this.mode).fontSize ?? probeTheme().elements[this.current]?.fontSize ?? 12,
 			basePx: () => probeTheme().basePx,
 			isHeading: heading,
 		};
@@ -436,8 +437,9 @@ export class StyleEditor {
 		reset.addEventListener("click", () => this.clearField(key));
 		const note = editingNote(this.current, key);
 		if (note) body.createSpan({ cls: "doc-style-tag is-quiet", text: note });
-		const helpText = parent.createDiv({ cls: "doc-style-help-text is-hidden", text: f.help });
-		help.addEventListener("click", () => helpText.toggleClass("is-hidden", !helpText.hasClass("is-hidden")));
+		const helpText = parent.createDiv({ cls: "doc-style-help-text", text: f.help });
+		helpText.hide();
+		help.addEventListener("click", () => helpText.toggle(!helpText.isShown()));
 		return { key, row, control, status, reset };
 	}
 
@@ -458,11 +460,11 @@ export class StyleEditor {
 
 	private refreshFields() {
 		for (const fr of this.fieldRows) {
-			const src = sourceOf(this.set, this.current, this.mode, fr.key as PropKey);
+			const src = sourceOf(this.set, this.current, this.mode, fr.key);
 			const own = src.kind === "self";
 			fr.row.toggleClass("is-custom", own);
 			fr.row.toggleClass("is-inherited", !own);
-			fr.reset.toggleClass("is-hidden", !own);
+			fr.reset.toggle(own);
 			fr.status.setText(own ? "" : src.kind === "element" ? `继承自${elementName(src.from)}` : "主题默认");
 			const theme = probeTheme().elements[this.current] as Record<string, unknown> | undefined;
 			const hint = (fr.key === "fontFamilyCJK" || fr.key === "fontFamilyLatin") && typeof theme?.[fr.key] === "string" ? (theme[fr.key] as string) : undefined;
@@ -508,44 +510,55 @@ export class StyleEditor {
 		});
 	}
 
-	/* ----------------------------- 全局选项 ----------------------------- */
+	/* ----------------------------- 选项 ----------------------------- */
+
+	/** 选项行：标签 + 说明按钮 + 控件区（返回控件区） */
+	private optRow(g: HTMLElement, label: string, help: string): HTMLElement {
+		const row = g.createDiv({ cls: "doc-style-field is-option" });
+		const lb = row.createDiv({ cls: "doc-style-field-label" });
+		lb.createSpan({ text: label });
+		const helpBtn = lb.createEl("button", { cls: "doc-style-help", attr: { type: "button", "aria-label": `${label}说明` } });
+		setIcon(helpBtn, "help-circle");
+		const body = row.createDiv({ cls: "doc-style-field-body" });
+		const helpText = g.createDiv({ cls: "doc-style-help-text", text: help });
+		helpText.hide();
+		helpBtn.addEventListener("click", () => helpText.toggle(!helpText.isShown()));
+		return body;
+	}
+
+	private setOption(label: string, fn: (s: StyleSet) => void, rerenderPreview = false) {
+		this.localChange = true;
+		this.host.store.update(label, (d) => fn(activeSet(d)));
+		this.localChange = false;
+		if (rerenderPreview) this.schedulePreview();
+	}
+
+	/** 文章标题：是否沿用标题 1 */
+	private renderTitleOptions(parent: HTMLElement) {
+		const g = parent.createDiv({ cls: "doc-style-group" });
+		g.createDiv({ cls: "doc-style-group-name", text: "继承" });
+		const body = this.optRow(g, "跟随标题 1", "开启后，文章标题没有单独设置的属性沿用「标题 1」，改标题 1 时文章标题跟着变。关闭后两者互不影响，文章标题没设置的属性跟随主题。不论开关如何，在下面单独设置过的属性都以文章标题自己的为准。");
+		const sw = switchControl(body, "跟随标题 1", (on) => this.setOption(on ? "文章标题跟随标题 1" : "文章标题不再跟随标题 1", (s) => (s.options.h1InlineTitle = on)));
+		sw.input.checked = this.set.options.h1InlineTitle;
+	}
 
 	private renderSetOptions(parent: HTMLElement) {
 		const g = parent.createDiv({ cls: "doc-style-group" });
 		g.createDiv({ cls: "doc-style-group-name", text: "全局选项" });
 		const o = this.set.options;
-		const optRow = (label: string, help: string) => {
-			const row = g.createDiv({ cls: "doc-style-field is-option" });
-			const lb = row.createDiv({ cls: "doc-style-field-label" });
-			lb.createSpan({ text: label });
-			const helpBtn = lb.createEl("button", { cls: "doc-style-help", attr: { type: "button", "aria-label": `${label}说明` } });
-			setIcon(helpBtn, "help-circle");
-			const body = row.createDiv({ cls: "doc-style-field-body" });
-			const helpText = g.createDiv({ cls: "doc-style-help-text is-hidden", text: help });
-			helpBtn.addEventListener("click", () => helpText.toggleClass("is-hidden", !helpText.hasClass("is-hidden")));
-			return body;
-		};
-		const setOpt = (label: string, fn: (s: StyleSet) => void, rerenderPreview = false) => {
-			this.localChange = true;
-			this.host.store.update(label, (d) => fn(activeSet(d)));
-			this.localChange = false;
-			if (rerenderPreview) this.schedulePreview();
-		};
 
-		const punct = switchControl(optRow("中文标点", "开启后，中文里的引号“”、破折号——、省略号……使用中文字体显示（全角字形）。如果你的笔记里英文句子很多，英文引号也会变成全角，可关闭。"), "中文标点", (on) => setOpt("切换中文标点字体", (s) => (s.options.cjkPunctuation = on)));
+		const punct = switchControl(this.optRow(g, "中文标点", "开启后，中文里的引号“”、破折号——、省略号……使用中文字体显示（全角字形）。如果你的笔记里英文句子很多，英文引号也会变成全角，可关闭。"), "中文标点", (on) => this.setOption("切换中文标点字体", (s) => (s.options.cjkPunctuation = on)));
 		punct.input.checked = o.cjkPunctuation;
 
-		const inline = switchControl(optRow("文件名标题", "开启后，「标题 1」的样式同时用于笔记顶部显示的文件名。"), "文件名标题", (on) => setOpt("切换文件名标题样式", (s) => (s.options.h1InlineTitle = on)));
-		inline.input.checked = o.h1InlineTitle;
-
-		const widthBody = optRow("每行字数", "限制正文宽度，按正文字号计算每行大约多少个汉字。公文为每行 28 字。需要在 Obsidian 设置里开启「缩减栏宽」。");
+		const widthBody = this.optRow(g, "每行字数", "限制正文宽度，按正文字号计算每行大约多少个汉字。公文为每行 28 字。需要在 Obsidian 设置里开启「缩减栏宽」。");
 		const ws = switchControl(widthBody, "每行字数", (on) => {
-			wBox.toggleClass("is-hidden", !on);
-			setOpt("设置每行字数", (s) => (s.options.contentWidth = on ? Number(wNum.value) || 36 : null));
+			wBox.toggle(on);
+			this.setOption("设置每行字数", (s) => (s.options.contentWidth = on ? Number(wNum.value) || 36 : null));
 		});
 		ws.input.checked = o.contentWidth !== null;
-		const wBox = widthBody.createDiv({ cls: "doc-style-inline" + (o.contentWidth === null ? " is-hidden" : "") });
-		const wNum = wBox.createEl("input", { cls: "doc-style-num", type: "number" });
+		const wBox = widthBody.createDiv({ cls: "doc-style-inline" });
+		wBox.toggle(o.contentWidth !== null);
+		const wNum = wBox.createEl("input", { cls: "doc-style-numinput", type: "number" });
 		wNum.min = "20";
 		wNum.max = "80";
 		wNum.value = String(o.contentWidth ?? 36);
@@ -553,22 +566,22 @@ export class StyleEditor {
 		wNum.addEventListener("change", () => {
 			const v = Math.round(Number(wNum.value));
 			if (!Number.isFinite(v) || v < 20 || v > 80) return;
-			setOpt("设置每行字数", (s) => (s.options.contentWidth = v));
+			this.setOption("设置每行字数", (s) => (s.options.contentWidth = v));
 		});
 
-		const numBody = optRow("标题编号", "自动给标题加编号，只在显示时生成，不会改动笔记原文。公文式：一、（一）1.（1）；论文式：1、1.1、1.1.1。");
+		const numBody = this.optRow(g, "标题编号", "自动给标题加编号，只在显示时生成，不会改动笔记原文。编号的字体、字号、颜色与所在标题一致。公文式：一、（一）1.（1）；论文式：1、1.1、1.1.1。");
 		const sel = numBody.createEl("select", { cls: "dropdown doc-style-select" });
 		([["none", "不编号"], ["gongwen", "公文式 一、（一）1.（1）"], ["thesis", "论文式 1 / 1.1 / 1.1.1"]] as [NumberingStyle, string][]).forEach(([v, t]) => sel.createEl("option", { value: v, text: t }));
 		sel.value = o.numbering.style;
 		const lv = numBody.createEl("select", { cls: "dropdown doc-style-select" });
 		[1, 2, 3].forEach((n) => lv.createEl("option", { value: String(n), text: `从标题 ${n} 开始` }));
 		lv.value = String(o.numbering.startLevel);
-		lv.toggleClass("is-hidden", o.numbering.style === "none");
+		lv.toggle(o.numbering.style !== "none");
 		sel.addEventListener("change", () => {
-			lv.toggleClass("is-hidden", sel.value === "none");
-			setOpt("设置标题编号", (s) => (s.options.numbering.style = sel.value as NumberingStyle), true);
+			lv.toggle(sel.value !== "none");
+			this.setOption("设置标题编号", (s) => (s.options.numbering.style = sel.value as NumberingStyle), true);
 		});
-		lv.addEventListener("change", () => setOpt("设置编号起始级别", (s) => (s.options.numbering.startLevel = Number(lv.value)), true));
+		lv.addEventListener("change", () => this.setOption("设置编号起始级别", (s) => (s.options.numbering.startLevel = Number(lv.value)), true));
 	}
 
 	/* ----------------------------- 欢迎页（R21 / R23） ----------------------------- */
@@ -628,7 +641,7 @@ export class StyleEditor {
 					if (from.separate) {
 						if (!to.separate) {
 							to.separate = true;
-							to.dark = JSON.parse(JSON.stringify(to.light));
+							to.dark = clone(to.light);
 						}
 						copy(from.dark, to.dark);
 					} else if (to.separate) copy(from.light, to.dark);
@@ -659,7 +672,7 @@ export class StyleEditor {
 		const darkBg = t.isDark ? t.background : t.otherBackground;
 		for (const def of ELEMENTS) {
 			if (def.key === "global" || def.key === "code") continue;
-			const min = isHeading(def.key) || def.key === "inline" ? 3 : 4.5;
+			const min = isHeadingLike(def.key) || def.key === "inline" ? 3 : 4.5;
 			for (const mode of ["light", "dark"] as Mode[]) {
 				const p = resolveProps(this.set, def.key, mode);
 				const bg = mode === "dark" ? darkBg : lightBg;
@@ -677,7 +690,7 @@ export class StyleEditor {
 	private renderIssues() {
 		const list = this.issues();
 		this.issuesEl.empty();
-		this.issuesEl.toggleClass("is-hidden", !list.length);
+		this.issuesEl.toggle(list.length > 0);
 		if (!list.length) return;
 		const head = this.issuesEl.createDiv({ cls: "doc-style-issues-head" });
 		setIcon(head.createSpan(), "alert-triangle");
@@ -704,7 +717,7 @@ export class StyleEditor {
 	private async renderPreview() {
 		await this.preview.render();
 		this.noteEl.setText(this.preview.note);
-		this.noteEl.toggleClass("is-hidden", !this.preview.note);
+		this.noteEl.toggle(!!this.preview.note);
 	}
 
 	/* ----------------------------- 事件 ----------------------------- */

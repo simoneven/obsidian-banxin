@@ -47,7 +47,7 @@ export type NumberingStyle = "none" | "gongwen" | "thesis";
 export interface SetOptions {
 	/** 中文引号、破折号、省略号用中文字体 */
 	cjkPunctuation: boolean;
-	/** 标题 1 的样式同时作用于文件名标题 */
+	/** 文章标题（文件名标题）没有单独设置的属性沿用标题 1 */
 	h1InlineTitle: boolean;
 	/** 正文宽度（字数），null = 跟随主题 */
 	contentWidth: number | null;
@@ -85,7 +85,7 @@ export function emptyElement(): ElementStyle {
 }
 
 export function defaultOptions(): SetOptions {
-	return { cjkPunctuation: true, h1InlineTitle: true, contentWidth: null, numbering: { style: "none", startLevel: 2 } };
+	return { cjkPunctuation: true, h1InlineTitle: false, contentWidth: null, numbering: { style: "none", startLevel: 2 } };
 }
 
 export function emptyElements(): Record<ElementKey, ElementStyle> {
@@ -143,7 +143,7 @@ const WEIGHT_MAP: Record<string, string> = { "100": "400", "200": "400", "300": 
 const COLOR_PROPS: PropKey[] = ["color", "linkColor", "boldColor"];
 const FONT_PROPS: PropKey[] = ["fontFamilyCJK", "fontFamilyLatin"];
 
-export function isObj(v: unknown): v is Record<string, any> {
+export function isObj(v: unknown): v is Record<string, unknown> {
 	return typeof v === "object" && v !== null && !Array.isArray(v);
 }
 
@@ -178,7 +178,7 @@ export function normalizeHex(s: string): string {
 
 export function cleanProps(raw: unknown): StyleProps {
 	const out: Record<string, unknown> = {};
-	if (!isObj(raw)) return out as StyleProps;
+	if (!isObj(raw)) return out;
 	for (const key of ALL_PROPS) {
 		const v = raw[key];
 		if (v === undefined || v === null || v === "") continue;
@@ -190,7 +190,7 @@ export function cleanProps(raw: unknown): StyleProps {
 		}
 		const en = ENUMS[key];
 		if (en) {
-			let s = String(v);
+			let s = typeof v === "string" || typeof v === "number" ? String(v) : "";
 			if (key === "fontWeight") s = WEIGHT_MAP[s] ?? s;
 			if (en.includes(s)) out[key] = s;
 			continue;
@@ -207,7 +207,7 @@ export function cleanProps(raw: unknown): StyleProps {
 	}
 	// 倍数与固定值二选一：固定值优先
 	if (out.lineHeightPt !== undefined) delete out.lineHeight;
-	return out as StyleProps;
+	return out;
 }
 
 function cleanElement(raw: unknown): ElementStyle {
@@ -226,10 +226,11 @@ function cleanOptions(raw: unknown): SetOptions {
 	if (typeof raw.h1InlineTitle === "boolean") o.h1InlineTitle = raw.h1InlineTitle;
 	const w = Number(raw.contentWidth);
 	if (raw.contentWidth !== null && raw.contentWidth !== undefined && Number.isFinite(w) && w >= 20 && w <= 80) o.contentWidth = Math.round(w);
-	if (isObj(raw.numbering)) {
-		const st = raw.numbering.style;
+	const num = raw.numbering;
+	if (isObj(num)) {
+		const st = num.style;
 		if (st === "none" || st === "gongwen" || st === "thesis") o.numbering.style = st;
-		const lv = Number(raw.numbering.startLevel);
+		const lv = Number(num.startLevel);
 		if (Number.isInteger(lv) && lv >= 1 && lv <= 3) o.numbering.startLevel = lv;
 	}
 	return o;
@@ -265,18 +266,15 @@ function migrateV1Props(raw: unknown): unknown {
 	return out;
 }
 
-function migrateV1(raw: Record<string, any>): Record<string, any> {
-	const set: Record<string, any> = {
-		name: typeof raw.name === "string" ? raw.name : "我的样式",
-		elements: {},
-		options: {},
-	};
+function migrateV1(raw: Record<string, unknown>): Record<string, unknown> {
+	const elements: Record<string, unknown> = {};
 	const els = isObj(raw.elements) ? raw.elements : {};
 	for (const k of Object.keys(els)) {
 		const e = els[k];
 		if (!isObj(e)) continue;
-		set.elements[k] = { separate: e.separate, light: migrateV1Props(e.light), dark: migrateV1Props(e.dark) };
+		elements[k] = { separate: e.separate, light: migrateV1Props(e.light), dark: migrateV1Props(e.dark) };
 	}
+	const set = { name: typeof raw.name === "string" ? raw.name : "我的样式", elements, options: {} };
 	return { schemaVersion: SCHEMA_VERSION, reducePriority: raw.reducePriority === true, sets: [set], onboarded: true };
 }
 
@@ -284,7 +282,7 @@ function migrateV1(raw: Record<string, any>): Record<string, any> {
 export function loadData(raw: unknown): PluginData {
 	const d = defaultData();
 	if (!isObj(raw)) return d;
-	let src: Record<string, any> = raw;
+	let src: Record<string, unknown> = raw;
 	const ver = Number(raw.schemaVersion) || 1;
 	if (ver < 2 || !Array.isArray(raw.sets)) src = migrateV1(raw);
 
@@ -300,7 +298,8 @@ export function loadData(raw: unknown): PluginData {
 		sets.push(s);
 	}
 	if (sets.length) d.sets = sets;
-	d.activeSetId = typeof src.activeSetId === "string" && d.sets.some((s) => s.id === src.activeSetId) ? src.activeSetId : d.sets[0].id;
+	const activeId = src.activeSetId;
+	d.activeSetId = typeof activeId === "string" && d.sets.some((s) => s.id === activeId) ? activeId : d.sets[0].id;
 	d.reducePriority = src.reducePriority === true;
 	d.onboarded = src.onboarded === true;
 	d.firstChangeTipShown = src.firstChangeTipShown === true;
@@ -312,7 +311,7 @@ export function loadData(raw: unknown): PluginData {
 			d.fontFaces[name] = { regular: pick(f.regular), bold: pick(f.bold) };
 		}
 	}
-	if (Array.isArray(src.recentFonts)) d.recentFonts = src.recentFonts.map(cleanFontName).filter((x: string | null): x is string => !!x).slice(0, 8);
+	if (Array.isArray(src.recentFonts)) d.recentFonts = src.recentFonts.map(cleanFontName).filter((x): x is string => !!x).slice(0, 8);
 	return d;
 }
 
@@ -329,7 +328,7 @@ export function isElementCustomized(e: ElementStyle): boolean {
 }
 
 export function clone<T>(v: T): T {
-	return JSON.parse(JSON.stringify(v));
+	return JSON.parse(JSON.stringify(v)) as T;
 }
 
 /** 导出给用户的 JSON（不含内部 id，以免在别的库里冲突） */
@@ -345,7 +344,7 @@ export function importSetJson(text: string): StyleSet {
 		throw new Error("不是有效的 JSON 文件");
 	}
 	if (!isObj(raw) || (raw.format !== "doc-style-set" && !isObj(raw.elements))) throw new Error("文件里没有找到样式集数据");
-	const { id: _ignore, ...rest } = raw as Record<string, unknown>;
+	const { id: _ignore, ...rest } = raw;
 	const s = cleanStyleSet(rest, typeof raw.name === "string" ? raw.name : "导入的样式");
 	return s;
 }

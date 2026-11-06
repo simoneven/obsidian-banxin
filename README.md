@@ -20,7 +20,7 @@ Word-like typography for Obsidian, built for Chinese writing. Set heading, body,
 
 | Feature | Detail |
 | --- | --- |
-| A style sheet, like Word | Headings 1–6, body paragraphs, lists, blockquotes, tables, callouts, code, bold and links each get their own CJK/Latin fonts, size, color, line spacing, spacing before/after and first-line indent |
+| A style sheet, like Word | Document title (the inline file-name title), headings 1–6, body paragraphs, lists, blockquotes, tables, callouts, code, bold and links each get their own CJK/Latin fonts, size, color, line spacing, spacing before/after and first-line indent |
 | Three-layer inheritance | theme → global → element; anything you don't touch keeps following your theme |
 | CJK/Latin font pairing | Two dropdowns; the plugin generates the `@font-face` + `unicode-range` rules and declares real 400/700 faces, so bold uses a true bold face |
 | Chinese font sizes | 初号 through 六号, or a point value (12 pt = 小四) |
@@ -33,11 +33,11 @@ Word-like typography for Obsidian, built for Chinese writing. Set heading, body,
 
 ### Install
 
-**From the community directory:** Settings → Community plugins → Browse → search "Banxin".
+**From the community directory:** Settings → Community plugins → Browse → search "Banxin" or "版心".
 
-**Manually:** download `banxin-0.5.1.zip` from the [release page](../../releases), unzip, and drop the `banxin` folder into `<vault>/.obsidian/plugins/`. Then enable it under Settings → Community plugins.
+**Manually:** download `main.js`, `manifest.json` and `styles.css` from the [release page](../../releases) into `<vault>/.obsidian/plugins/banxin/`. Then enable it under Settings → Community plugins.
 
-Requires Obsidian 1.4.0 or later, desktop only.
+Requires Obsidian 1.7.2 or later, desktop only.
 
 ### Known limitations
 
@@ -64,12 +64,13 @@ MIT © 2026 老陈 (Simon).
 
 | 功能 | 说明 |
 | --- | --- |
+| 文章标题 | 笔记顶部的文件名标题单独设置，不受「标题 1」影响；也可以打开「跟随标题 1」让两者一致 |
 | 全局层 | 在「全局」里选一次中文字体，所有标题和正文一起变化；个别元素再单独调整。继承关系：主题 → 全局 → 元素 |
 | 中文字号 | 初号到六号，或直接填磅值。12 磅（小四）= Obsidian 设置里的正文字号 |
 | 中英文分字体 | 汉字用中文字体、字母数字用英文字体，自动拼合；加粗调用真正的粗体字面；中文引号、破折号、省略号可交给中文字体（全角） |
 | 行距 | 倍数行距或固定值（磅），与 Word 相同 |
 | 段前 / 段后 / 首行缩进 | 以「行」「字符」为单位；阅读视图、编辑视图、导出 PDF 都生效 |
-| 标题自动编号 | 公文式（一、（一）1.（1））或论文式（1 / 1.1 / 1.1.1），只在显示时生成，不改动笔记原文 |
+| 标题自动编号 | 公文式（一、（一）1.（1））或论文式（1 / 1.1 / 1.1.1），只在显示时生成，不改动笔记原文；编号与标题文字同字体同字号 |
 | 模板 | 国标公文、学术论文、舒适阅读；缺少字体时提示并给出替代字体 |
 | 样式集 | 可保存多套样式，一键切换；可导入 / 导出 JSON 与他人分享 |
 | 按笔记使用 | 指定某篇笔记使用另一套样式集，其余笔记不受影响 |
@@ -80,13 +81,17 @@ MIT © 2026 老陈 (Simon).
 
 ## 安装
 
+**从插件市场安装**
+
+「设置 → 第三方插件 → 浏览」，搜索「版心」或「Banxin」，安装后启用。
+
 **手动安装**
 
-1. 下载 `banxin-0.5.0.zip` 并解压，得到 `banxin` 文件夹（内含 `main.js`、`manifest.json`、`styles.css`）。
-2. 把整个文件夹放到笔记库的 `.obsidian/plugins/` 目录下。
+1. 在 [Releases 页面](../../releases) 下载 `main.js`、`manifest.json`、`styles.css` 三个文件。
+2. 在笔记库的 `.obsidian/plugins/` 下新建 `banxin` 文件夹，把三个文件放进去。
 3. 重启 Obsidian 或在「设置 → 第三方插件」里刷新，启用「版心 · 中文排版」。
 
-需要 Obsidian 1.4 及以上的桌面版。
+需要 Obsidian 1.7.2 及以上的桌面版。
 
 ## 使用
 
@@ -116,6 +121,9 @@ MIT © 2026 老陈 (Simon).
 **停用插件后会怎样？**
 笔记恢复主题原样；设置会保留，重新启用即恢复。插件不会修改笔记正文（只有「给当前笔记指定样式集」会在 frontmatter 里写入一个类名）。
 
+**文章标题（文件名）跟着标题 1 一起变？**
+在元素列表里选「文章标题」单独设置即可。0.5.4 以前的版本里文章标题直接使用标题 1 的样式，升级后保持原样：「文章标题」里的「跟随标题 1」处于开启状态，关掉后两者互不影响。
+
 **从 0.1 升级会丢设置吗？**
 不会。旧设置自动迁移：原来的「段间距」拆成段前、段后各一半，其余保持不变。
 
@@ -131,6 +139,7 @@ MIT © 2026 老陈 (Simon).
 npm install
 npm run build     # 类型检查 + 打包，生成 main.js
 npm test          # 单元测试：生成器快照、单位换算往返、清洗、迁移、编号
+npm run lint      # 与 Obsidian 社区目录自动审核相同的 ESLint 规则
 npm run dev       # 监听模式
 ```
 

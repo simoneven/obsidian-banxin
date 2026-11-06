@@ -64,7 +64,7 @@ export class ConfirmModal extends Modal {
 		const row = this.contentEl.createDiv({ cls: "doc-style-dialog-buttons" });
 		new ButtonComponent(row).setButtonText("取消").onClick(() => this.finish(false));
 		const ok = new ButtonComponent(row).setButtonText(this.opts.cta ?? "确定").onClick(() => this.finish(true));
-		if (this.opts.danger) ok.setWarning();
+		if (this.opts.danger) ok.setClass("mod-warning");
 		else ok.setCta();
 	}
 	private finish(v: boolean) {

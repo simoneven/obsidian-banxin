@@ -140,7 +140,6 @@ function generateSet(set: StyleSet, scopeCls: string | null, data: PluginData, i
 	const out: SetOutput = { faces: [], rules: [], print: [] };
 	const sc = (sels: string[]) => (scopeCls ? sels.flatMap((s) => scopeSelector(s, scopeCls)) : sels);
 	const scPrint = (sels: string[]) => (scopeCls ? sels.map((s) => `.${scopeCls} ${s}`) : sels);
-	const opts = { h1InlineTitle: set.options.h1InlineTitle };
 
 	for (const key of STYLE_ELEMENT_KEYS) {
 		if (key === "inline") continue;
@@ -148,7 +147,7 @@ function generateSet(set: StyleSet, scopeCls: string | null, data: PluginData, i
 		const darkRaw = filterProps(key, resolveProps(set, key, "dark"));
 		const modes: [Mode, StyleProps][] = [["light", light]];
 		if (!sameProps(light, darkRaw)) modes.push(["dark", darkRaw]);
-		const S = selectorsFor(key, opts);
+		const S = selectorsFor(key);
 
 		for (const [mode, p] of modes) {
 			if (!Object.keys(p).length) {

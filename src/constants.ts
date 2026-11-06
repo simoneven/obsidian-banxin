@@ -22,6 +22,7 @@ export const VIEW_TYPE = "banxin-view";
 
 export type ElementKey =
 	| "global"
+	| "title"
 	| "h1" | "h2" | "h3" | "h4" | "h5" | "h6"
 	| "p" | "list" | "blockquote" | "table" | "callout" | "code" | "inline";
 
@@ -94,6 +95,16 @@ export const ELEMENTS: ElementDef[] = [
 		inheritsFrom: [],
 		inheritGlobal: [],
 		desc: "这里的设置会被所有元素继承；某个元素单独设置后，以元素自己的为准。",
+	},
+	{
+		key: "title",
+		name: "文章标题",
+		group: "标题",
+		fields: HEADING_FIELDS,
+		// 开启「跟随标题 1」时，继承链在 resolve.ts 里动态插入 h1
+		inheritsFrom: ["global"],
+		inheritGlobal: ["fontFamilyCJK", "fontFamilyLatin", "color", "letterSpacing"],
+		desc: "笔记顶部显示的文件名（Obsidian 设置「外观 → 显示文件名标题」）。可以和「标题 1」分开设置。",
 	},
 	heading(1), heading(2), heading(3), heading(4), heading(5), heading(6),
 	{
@@ -181,6 +192,11 @@ export function isHeading(key: ElementKey): boolean {
 	return key.length === 2 && key[0] === "h";
 }
 
+/** 标题类元素（各级标题 + 文章标题）：对比度要求、对齐选项等与标题相同 */
+export function isHeadingLike(key: ElementKey): boolean {
+	return key === "title" || isHeading(key);
+}
+
 /* ----------------------------- 选择器注册表 ----------------------------- */
 
 export interface ElementSelectors {
@@ -201,14 +217,16 @@ export interface ElementSelectors {
 const SRC = ".markdown-source-view.mod-cm6";
 const NOT_EMPTY = ":not(:has(> br:only-child))";
 
-export function selectorsFor(key: ElementKey, opts: { h1InlineTitle: boolean }): ElementSelectors {
+export function selectorsFor(key: ElementKey): ElementSelectors {
 	const empty: ElementSelectors = { read: [], readInner: [], edit: [], editInner: [], editSpacing: [], print: [], printInner: [] };
+	if (key === "title") {
+		// 文件名标题在阅读视图和编辑视图里是同一个 .inline-title 元素
+		return { read: [".inline-title"], readInner: [], edit: [], editInner: [], editSpacing: [], print: [".inline-title"], printInner: [] };
+	}
 	if (isHeading(key)) {
 		const n = key[1];
-		const read = [`.markdown-rendered h${n}`];
-		if (n === "1" && opts.h1InlineTitle) read.unshift(".inline-title");
 		return {
-			read,
+			read: [`.markdown-rendered h${n}`],
 			readInner: [],
 			edit: [`${SRC} .cm-line.HyperMD-header-${n}`],
 			// 行内的 .cm-header span 只继承，不再自己设字号——这是 v0.1 编辑视图标题字号叠乘的根源

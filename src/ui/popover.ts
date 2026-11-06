@@ -3,9 +3,9 @@
    同一时间只有一个浮层；点外面 / 按 Esc 关闭
    ========================================================================== */
 
-let active: Popover | null = null;
-
 export class Popover {
+	/** 当前打开的浮层（同一时间只有一个） */
+	static active: Popover | null = null;
 	readonly el: HTMLElement;
 	private onClose?: () => void;
 
@@ -15,8 +15,8 @@ export class Popover {
 	}
 
 	open(anchor: HTMLElement) {
-		if (active && active !== this) active.close();
-		active = this;
+		if (Popover.active && Popover.active !== this) Popover.active.close();
+		Popover.active = this;
 		this.el.addClass("is-open");
 		this.position(anchor);
 	}
@@ -38,18 +38,19 @@ export class Popover {
 	}
 
 	close() {
-		if (active === this) active = null;
+		if (Popover.active === this) Popover.active = null;
 		this.el.remove();
 		this.onClose?.();
 	}
 }
 
 export function closeActivePopover(target?: EventTarget | null) {
+	const active = Popover.active;
 	if (!active) return;
 	if (target instanceof Node && (active.contains(target) || (target as HTMLElement).closest?.(".doc-style-popover-anchor.is-open-anchor"))) return;
 	active.close();
 }
 
 export function hasActivePopover(): boolean {
-	return active !== null;
+	return Popover.active !== null;
 }

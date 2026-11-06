@@ -197,6 +197,74 @@ test("按笔记套用：非当前样式集只作用于带类名的笔记，且�
 	assert.deepEqual(scopeSelector(".inline-title", "ds-x"), [".ds-x .inline-title"]);
 });
 
+/* ----------------------------- 文章标题（0.5.4） ----------------------------- */
+
+/** 取某个选择器开头的规则体 */
+function ruleBody(css: string, firstSelector: string): string | null {
+	const i = css.indexOf("\n" + firstSelector + ",");
+	const at = i >= 0 ? i + 1 : css.startsWith(firstSelector + ",") ? 0 : -1;
+	if (at < 0) return null;
+	const open = css.indexOf("{", at);
+	return css.slice(open + 1, css.indexOf("}", open));
+}
+
+test("文章标题：默认独立，改标题 1 不影响文章标题", () => {
+	const d = dataWith((d) => {
+		activeSet(d).elements.h1.light = { fontSize: 24, color: "#952E3A" };
+	});
+	const s = activeSet(d);
+	assert.equal(s.options.h1InlineTitle, false, "新建样式集默认不跟随");
+	assert.deepEqual(resolveProps(s, "title", "light"), {});
+	const css = generateCss(d);
+	assert.ok(!css.includes(".inline-title"), "文章标题没有设置时不输出任何规则");
+	assert.ok(!/\.inline-title[^{]*\{[^}]*#952E3A/.test(css));
+});
+
+test("文章标题：单独设置后只作用于 .inline-title，与标题 1 互不影响", () => {
+	const d = dataWith((d) => {
+		const s = activeSet(d);
+		s.elements.h1.light = { fontSize: 24 };
+		s.elements.title.light = { fontSize: 26, textAlign: "center" };
+	});
+	const css = generateCss(d);
+	const title = ruleBody(css, ".inline-title");
+	assert.ok(title && title.includes("calc(var(--font-text-size) * 2.1667)") && title.includes("text-align: center"), "文章标题用自己的字号");
+	const h1 = ruleBody(css, ".markdown-rendered h1");
+	assert.ok(h1 && h1.includes("calc(var(--font-text-size) * 2)") && !h1.includes("center"), "标题 1 用自己的字号");
+	assert.ok(!/\.inline-title,\n\.markdown-rendered h1/.test(css), "标题 1 的规则不再带 .inline-title");
+});
+
+test("文章标题：开启「跟随标题 1」时继承标题 1，自己的设置优先", () => {
+	const d = dataWith((d) => {
+		const s = activeSet(d);
+		s.options.h1InlineTitle = true;
+		s.elements.global.light = { fontFamilyCJK: "宋体" };
+		s.elements.h1.light = { fontSize: 24, color: "#952E3A", lineHeight: 1.2 };
+		s.elements.title.light = { fontSize: 26 };
+	});
+	const s = activeSet(d);
+	const r = resolveProps(s, "title", "light");
+	assert.equal(r.fontSize, 26);
+	assert.equal(r.color, "#952E3A");
+	assert.equal(r.lineHeight, 1.2);
+	assert.equal(r.fontFamilyCJK, "宋体");
+	assert.deepEqual(sourceOf(s, "title", "light", "color"), { kind: "element", from: "h1" });
+	assert.deepEqual(sourceOf(s, "title", "light", "fontFamilyCJK"), { kind: "element", from: "global" });
+});
+
+test("升级兼容：旧数据开着「标题 1 作用于文件名标题」时外观不变", () => {
+	const old = {
+		schemaVersion: 3,
+		activeSetId: "abc123",
+		sets: [{ id: "abc123", name: "旧", elements: { h1: { separate: false, light: { fontSize: 22, textAlign: "center", spaceAfter: 1 }, dark: {} } }, options: { h1InlineTitle: true } }],
+	};
+	const d = loadData(old);
+	assert.equal(activeSet(d).options.h1InlineTitle, true, "保留用户原来的选择");
+	const title = ruleBody(generateCss(d), ".inline-title");
+	assert.ok(title, "文章标题仍有样式");
+	for (const decl of ["calc(var(--font-text-size) * 1.8333)", "text-align: center", "margin-bottom: 1.5em"]) assert.ok(title.includes(decl), decl);
+});
+
 test("加粗与链接颜色用主题变量实现", () => {
 	const d = dataWith((d) => {
 		activeSet(d).elements.inline.light = { boldColor: "#952E3A", linkColor: "#4B5CC4" };
